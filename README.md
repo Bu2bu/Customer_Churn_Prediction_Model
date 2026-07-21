@@ -1,5 +1,7 @@
 # Customer Churn Prediction — Telecom
 
+[![CI](https://github.com/Bu2bu/Customer_Churn_Prediction_Model/actions/workflows/ci.yml/badge.svg)](https://github.com/Bu2bu/Customer_Churn_Prediction_Model/actions/workflows/ci.yml)
+
 Binary churn classifier for a telecom operator. Predicts, for each subscriber,
 the probability that they will terminate the contract. Trained on the
 IBM Telco Customer Churn dataset (7 043 rows split across four CSVs:
