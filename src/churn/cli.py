@@ -65,5 +65,17 @@ def synth(
     typer.echo(f"wrote {n_rows} rows to {out_dir}")
 
 
+@app.command()
+def serve(
+    host: str = typer.Option("0.0.0.0", help="Bind host."),
+    port: int = typer.Option(8000, help="Bind port."),
+    reload: bool = typer.Option(False, help="Reload on code changes (dev only)."),
+) -> None:
+    """Start the FastAPI service (uvicorn under the hood)."""
+    import uvicorn
+
+    uvicorn.run("churn.serve:app", host=host, port=port, reload=reload)
+
+
 if __name__ == "__main__":
     app()
