@@ -1,0 +1,39 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.egg-info/
+build/
+dist/
+
+# Virtual envs
+.venv/
+venv/
+venv_churn/
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+.claude/
+
+# Env
+.env
+
+# Data & models — regenerate locally, not tracked.
+data/raw/*.csv
+data/processed/
+data/models/
+
+# Test / coverage artifacts
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Jupyter checkpoints
+.ipynb_checkpoints/
+
+# CatBoost training logs
+catboost_info/
