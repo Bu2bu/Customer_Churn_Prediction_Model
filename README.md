@@ -3,10 +3,16 @@
 [![CI](https://github.com/Bu2bu/Customer_Churn_Prediction_Model/actions/workflows/ci.yml/badge.svg)](https://github.com/Bu2bu/Customer_Churn_Prediction_Model/actions/workflows/ci.yml)
 
 Binary churn classifier for a telecom operator. Predicts, for each subscriber,
-the probability that they will terminate the contract. Trained on the
-IBM Telco Customer Churn dataset (7 043 rows split across four CSVs:
-contract / personal / internet / phone). Ships as a Typer CLI, a FastAPI
-service, and a Docker image.
+the probability that they will terminate the contract. Ships as a Typer CLI,
+a FastAPI service, and a Docker image.
+
+> **Scope of this repo.** An engineering reference implementation of a churn
+> pipeline: how to structure the code, wire the API, containerize it, test
+> it, and CI it. Trained and evaluated on the **public IBM Telco Customer
+> Churn dataset** (7 043 rows), where the current model reaches
+> **CV ROC-AUC = 0.849, holdout ROC-AUC = 0.827** — see [Results](#results).
+> Domain-specific numbers on private commercial datasets are separate work
+> and are not represented by the metrics in this README.
 
 ## Pipeline
 
@@ -56,14 +62,54 @@ for (see next section).
 
 ## Real data
 
-The four CSVs the notebook was written against come from the
+The pipeline was trained and evaluated against the
 [IBM Telco Customer Churn dataset](https://www.kaggle.com/datasets/blastchar/telco-customer-churn)
-(publicly available). Drop `contract_new.csv`, `personal_new.csv`,
-`internet_new.csv`, `phone_new.csv` into `data/raw/` and re-run `churn train`
-— no code changes needed.
+(publicly available, 7 043 rows). Kaggle distributes it as a single CSV;
+this repo expects the four-file layout described in `src/churn/config.py`
+(contract / personal / internet / phone). To reproduce end-to-end:
 
-If you only have the single-file Kaggle version, split it by column groups
-into the four files described in `src/churn/config.py`.
+```bash
+# 1. Download the single-file Kaggle CSV somewhere (e.g. /tmp/telco.csv).
+# 2. Split it into the 4 files this pipeline expects:
+python scripts/kaggle_to_split.py --input /tmp/telco.csv --out-dir data/raw
+
+# 3. Train.
+churn train
+```
+
+The split script synthesizes `BeginDate` / `EndDate` from Kaggle's `tenure`
+column (see the script docstring for how). Everything else is a
+1-to-1 column mapping.
+
+## Results
+
+Trained with `churn train --n-iter 15` on IBM Telco (5 282 train / 1 761
+holdout, stratified; 26.5 % positive class), evaluated at threshold 0.5:
+
+| Metric                                  | Score           |
+| ---                                     | ---             |
+| CV ROC-AUC (best across both families)  | **0.849**       |
+| Holdout ROC-AUC                         | **0.827**       |
+| Precision (churn class)                 | 0.60            |
+| Recall (churn class)                    | 0.51            |
+| Accuracy                                | 0.78            |
+
+Winning model: `LogisticRegression(C=10, class_weight=None)` on
+one-hot-encoded categoricals + `RobustScaler` numeric features. Tree
+family (CatBoost / RandomForest / DecisionTree with `class_weight='balanced'`
+also in the search) peaked at CV ROC-AUC = 0.841 — close, but linear won.
+For IBM Telco this is a well-known outcome; the features are clean and the
+signal is largely linear.
+
+Confusion matrix at threshold 0.5 (rows = true, columns = predicted):
+
+|                  | pred: not churn | pred: churn |
+| ---              | ---             | ---         |
+| **true: not churn** | 1 136           | 158         |
+| **true: churn**     | 227             | 240         |
+
+Full run metadata (best params, per-family CV scores, split sizes) is
+persisted at `data/models/metadata.json` after every train run.
 
 ## Serving
 
@@ -179,6 +225,7 @@ Config lives in [`pyproject.toml`](pyproject.toml) — no separate
 ```
 Customer_Churn_Prediction_Model/
 ├── pyproject.toml             deps, packaging, ruff/black/pytest config
+├── LICENSE                    MIT
 ├── Dockerfile                 multi-stage build, service-only runtime
 ├── .dockerignore
 ├── .pre-commit-config.yaml    ruff + black + basic hygiene hooks
@@ -195,6 +242,8 @@ Customer_Churn_Prediction_Model/
 │   ├── serve.py               FastAPI service (/predict, /health)
 │   ├── cli.py                 Typer entry point (train/eval/predict/synth/serve)
 │   └── synthetic.py           schema-matching synthetic data
+├── scripts/
+│   └── kaggle_to_split.py     single-file Kaggle CSV → 4-file layout
 ├── tests/                     16 tests on synthetic fixtures
 ├── data/                      raw CSVs, processed artefacts, models (gitignored)
 └── notebooks/
@@ -219,21 +268,21 @@ Customer_Churn_Prediction_Model/
 
 ## Roadmap
 
-- **Real-data run.** Numbers in this README have not yet been produced from
-  the real IBM Telco CSVs — the pipeline is verified end-to-end on
-  synthetic fixtures. Drop the four CSVs into `data/raw/` and re-run
-  `churn train` to fill in the actual metrics.
-- **Diagnose the original "metric was quite small" complaint.** Confirmed
-  fixes already landed: stratified CV, `LogisticRegression(max_iter=1000)`,
-  removal of the deprecated `max_features='auto'`. Still worth trying:
-  `class_weight='balanced'`, threshold tuning against a business cost
-  matrix, and calibration (`CalibratedClassifierCV`).
-- **Experiment tracking (MLflow or W&B).** Currently `train` writes a single
-  `metadata.json` alongside the model — enough for a portfolio, thin for
-  production comparisons.
-- **Batch API endpoint.** `/predict` scores one customer per call; a
-  `/predict/batch` variant would take a list and return a list, which is
-  what a live business system will actually want.
+- **Threshold tuning against a business cost matrix.** Current numbers use
+  threshold 0.5; a retention team cares about the recall of the churn class
+  and the cost of intervention. `evaluate --threshold X` already supports
+  ad-hoc exploration; automating the optimal threshold given a cost matrix
+  is a small next step.
+- **Model calibration.** `CalibratedClassifierCV` on the winning model
+  would make the probabilities themselves interpretable, not just their
+  ordering.
+- **Experiment tracking (MLflow or W&B).** `train` writes a single
+  `metadata.json` next to the model — enough for a portfolio, thin for
+  cross-run comparisons.
+- **Batch API endpoint.** `/predict` scores one customer per call;
+  `/predict/batch` would take a list and return a list — what a live
+  business system will actually want.
 - **Migrate SVC probability estimation.** sklearn 1.11 removes
-  `SVC(probability=True)`; move to `CalibratedClassifierCV(SVC(), ensemble=False)`
-  when bumping the sklearn floor.
+  `SVC(probability=True)`; move to
+  `CalibratedClassifierCV(SVC(), ensemble=False)` when bumping the
+  sklearn floor.

@@ -97,11 +97,13 @@ def linear_search_space() -> list[dict[str, Any]]:
             "model": [SVC(random_state=settings.random_state, probability=True)],
             "model__C": [0.5, 1, 2, 5, 10],
             "model__kernel": ["rbf", "linear"],
+            "model__class_weight": [None, "balanced"],
             "preprocessor__num": [StandardScaler(), MinMaxScaler(), RobustScaler()],
         },
         {
             "model": [LogisticRegression(random_state=settings.random_state, max_iter=1000)],
             "model__C": [0.1, 0.5, 1, 2, 5, 10],
+            "model__class_weight": [None, "balanced"],
             "preprocessor__num": [StandardScaler(), MinMaxScaler(), RobustScaler(), "passthrough"],
         },
     ]
@@ -113,6 +115,7 @@ def tree_search_space() -> list[dict[str, Any]]:
             "model": [DecisionTreeClassifier(random_state=settings.random_state)],
             "model__max_depth": list(range(3, 15)),
             "model__min_samples_leaf": [1, 3, 5, 10],
+            "model__class_weight": [None, "balanced"],
         },
         {
             "model": [RandomForestClassifier(random_state=settings.random_state, n_jobs=-1)],
@@ -120,12 +123,15 @@ def tree_search_space() -> list[dict[str, Any]]:
             # 'auto' was removed in sklearn 1.3+; only valid options here.
             "model__max_features": ["sqrt", "log2", None],
             "model__max_depth": [None, 10, 20],
+            "model__class_weight": [None, "balanced"],
         },
         {
             "model": [CatBoostClassifier(random_state=settings.random_state, verbose=0)],
             "model__iterations": [200, 500, 1000],
             "model__learning_rate": [0.03, 0.05, 0.1],
             "model__depth": [4, 6, 8],
+            # CatBoost's equivalent of sklearn's class_weight='balanced'.
+            "model__auto_class_weights": [None, "Balanced"],
         },
     ]
 

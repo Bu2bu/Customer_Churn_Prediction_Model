@@ -66,11 +66,14 @@ def test_predict_returns_valid_probability(client, sample_payload):
 
 
 def test_predict_custom_threshold_flips_class(client, sample_payload):
-    r_low = client.post("/predict?threshold=0.01", json=sample_payload).json()
-    r_high = client.post("/predict?threshold=0.99", json=sample_payload).json()
-    # An extremely permissive threshold should predict positive at least as
-    # often as an extremely strict one for the same probability.
-    assert r_low["predicted_class"] >= r_high["predicted_class"]
+    r_low = client.post("/predict?threshold=0.0", json=sample_payload).json()
+    r_high = client.post("/predict?threshold=1.0", json=sample_payload).json()
+    # threshold=0.0: any probability >= 0 → class 1 (always positive).
+    # threshold=1.0: only prob == 1.0 would be positive → class 0 for any real model.
+    assert r_low["predicted_class"] == 1
+    assert r_high["predicted_class"] == 0
+    # Probability is the model's output; it is invariant to the threshold.
+    assert r_low["churn_probability"] == r_high["churn_probability"]
 
 
 def test_predict_rejects_malformed_payload(client, sample_payload):
